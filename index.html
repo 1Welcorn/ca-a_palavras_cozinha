@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Caça-Palavras Premium - All My Senses</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Outfit', sans-serif; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); min-height: 100vh; }
+        .grid-cell { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .grid-cell:hover { transform: scale(1.05); }
+        .selected { background: linear-gradient(135deg, #fb923c 0%, #ef4444 100%); color: white; transform: scale(1.1); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2); z-index: 10; border-radius: 50% !important; }
+        .found { background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%); color: white; box-shadow: 0 0 15px rgba(34, 197, 94, 0.4); transform: scale(0.95); }
+        .current-selection { background: rgba(251, 146, 60, 0.3); border: 2px solid #fb923c; border-radius: 50% !important; }
+        @keyframes bounce-in {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.05); opacity: 1; }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); }
+        }
+        @keyframes success-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); transform: scale(1.1); }
+            70% { box-shadow: 0 0 0 15px rgba(34, 197, 94, 0); transform: scale(0.95); }
+            100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); transform: scale(0.95); }
+        }
+        .found-word-animation { animation: success-pulse 0.6s ease-out; }
+    </style>
+</head>
+<body class="p-2 md:p-4 pt-0 md:pt-2">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="bg-white/80 backdrop-blur-md p-3 md:p-4 rounded-[2rem] shadow-xl mb-2 border border-white/20">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 bg-white rounded-xl shadow-xl">
+                            <i data-lucide="utensils" class="w-6 h-6 text-orange-600"></i>
+                        </div>
+                        <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">Kitchen Word Search</h1>
+                    </div>
+                    <p class="text-xs text-gray-600 ml-12">Find the essential items in your kitchen!</p>
+                </div>
+                <div class="flex items-center gap-2 bg-gray-100 p-1 rounded-2xl">
+                    <button onclick="setDifficulty('easy')" id="btn-easy" class="px-4 py-2 rounded-xl font-bold transition-all bg-orange-500 text-white shadow-md">Fácil</button>
+                    <button onclick="setDifficulty('hard')" id="btn-hard" class="px-4 py-2 rounded-xl font-bold transition-all text-gray-500 hover:bg-gray-200">Difícil</button>
+                </div>
+                
+                <button onclick="initGame()" class="w-full md:w-auto px-6 py-2 bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-xl font-bold shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-1 active:scale-95 flex items-center justify-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> New Game
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Game Area -->
+            <div class="lg:col-span-2">
+                <div class="bg-white/70 backdrop-blur-xl p-6 rounded-[2.5rem] shadow-2xl border border-white/50 h-full flex flex-col">
+                    <div id="grid-container" class="grid grid-cols-7 gap-2 p-2 bg-purple-50/50 rounded-3xl flex-1" style="touch-action: none;">
+                        <!-- Grid cells will be injected here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="space-y-4 h-full flex flex-col">
+                <!-- Stats -->
+                <div class="bg-white/80 backdrop-blur-md p-6 rounded-3xl shadow-xl border border-white/20">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-xl font-semibold text-orange-800">Progress</h3>
+                        <span id="timer" class="text-lg font-mono font-bold text-orange-600">00:00</span>
+                    </div>
+                    <div class="w-full bg-orange-100 rounded-full h-2">
+                        <div id="progress-bar" class="bg-gradient-to-r from-orange-500 to-red-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <p id="progress-text" class="text-sm text-gray-500 mt-2 text-right">0 de 5 palavras</p>
+                </div>
+
+                <!-- Word List -->
+                <div class="bg-white/80 backdrop-blur-md p-6 rounded-3xl shadow-xl border border-white/20 flex-1 flex flex-col overflow-hidden min-h-[400px]">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                        <i data-lucide="list" class="w-5 h-5 text-orange-500"></i> Words to find
+                    </h3>
+                    <div id="word-list" class="flex-1 flex flex-col justify-between overflow-y-auto pr-2">
+                        <div id="target-words" class="space-y-2">
+                            <!-- Words to find will be here -->
+                        </div>
+                        <div id="found-words-container" class="mt-6 border-t border-orange-100 pt-4 hidden">
+                            <p class="text-xs font-bold text-orange-400 uppercase tracking-widest mb-3">Encontradas</p>
+                            <div id="found-words" class="flex flex-col-reverse gap-2">
+                                <!-- Found words will stack from bottom up -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Modal -->
+    <div id="success-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden bg-purple-900/40 backdrop-blur-sm">
+        <div class="bg-white p-10 rounded-[3rem] shadow-2xl text-center max-w-sm mx-4 transform animate-bounce-in">
+            <div class="flex items-center justify-center gap-4 mb-6">
+                <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center shadow-inner">
+                    <i data-lucide="trophy" class="w-8 h-8 text-green-600"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-gray-800">Amazing!</h2>
+            </div>
+            <p class="text-gray-600 mb-8">You found all the words in <span id="final-time">0s</span>!</p>
+            <button onclick="initGame(); document.getElementById('success-modal').classList.add('hidden')" class="w-full py-4 bg-orange-600 text-white rounded-2xl font-bold">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const ALL_WORDS = [
+            { word: 'PAN', label: 'PAN', icon: 'public/pan.png' },
+            { word: 'FRIDGE', label: 'FRIDGE', icon: 'public/fridge.png' },
+            { word: 'KNIFE', label: 'KNIFE', icon: 'public/knife.png' },
+            { word: 'CUP', label: 'CUP', icon: 'public/cup.png' },
+            { word: 'SPOON', label: 'SPOON', icon: 'public/spoon.png' },
+            { word: 'COOK', label: 'COOK', icon: 'public/COOK.png' },
+            { word: 'CUT', label: 'CUT', icon: 'public/CUT.png' },
+            { word: 'DRINK', label: 'DRINK', icon: 'public/DRINK.png' },
+            { word: 'MIX', label: 'MIX', icon: 'public/MIX.png' },
+            { word: 'OPEN', label: 'OPEN', icon: 'public/OPEN.png' },
+            { word: 'WASH', label: 'WASH', icon: 'public/WASH.png' }
+        ];
+
+        let activeWords = [];
+        let gridSize = 7;
+        let difficulty = 'easy';
+        let grid = [];
+        let foundWords = new Set();
+        let startTime = null;
+        let timerInterval = null;
+        let isSelecting = false;
+        let selectionStart = null;
+        let currentSelection = [];
+
+        function playWordAudio(word) {
+            const audio = new Audio(`public/audio/${word.toLowerCase()}.mp3`);
+            audio.play().catch(() => {
+                const utterance = new SpeechSynthesisUtterance(word);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.9;
+                window.speechSynthesis.speak(utterance);
+            });
+        }
+
+        function setDifficulty(mode) {
+            difficulty = mode;
+            const btnEasy = document.getElementById('btn-easy');
+            const btnHard = document.getElementById('btn-hard');
+            
+            if (mode === 'easy') {
+                btnEasy.className = "px-4 py-2 rounded-xl font-bold transition-all bg-orange-500 text-white shadow-md";
+                btnHard.className = "px-4 py-2 rounded-xl font-bold transition-all text-gray-500 hover:bg-gray-200";
+                gridSize = 7;
+                // Seleciona as 5 palavras mais longas para aumentar o desafio no 7x7
+                activeWords = [...ALL_WORDS].sort((a, b) => b.word.length - a.word.length).slice(0, 5);
+            } else {
+                btnHard.className = "px-4 py-2 rounded-xl font-bold transition-all bg-orange-500 text-white shadow-md";
+                btnEasy.className = "px-4 py-2 rounded-xl font-bold transition-all text-gray-500 hover:bg-gray-200";
+                gridSize = 10;
+                activeWords = ALL_WORDS;
+            }
+            initGame();
+        }
+
+        function initGame() {
+            if (activeWords.length === 0) activeWords = ALL_WORDS.slice(0, 5);
+            foundWords = new Set();
+            startTime = Date.now();
+            if(timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(updateTimer, 1000);
+            
+            generateGrid();
+            renderGrid();
+            renderWordList();
+            updateProgress();
+            lucide.createIcons();
+        }
+
+        function generateGrid() {
+            grid = Array(gridSize).fill(null).map(() => Array(gridSize).fill(''));
+            
+            [...activeWords].sort((a, b) => b.word.length - a.word.length).forEach(w => {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 100) {
+                    const directions = ['H', 'V', 'D'];
+                    const direction = directions[Math.floor(Math.random() * directions.length)];
+                    const row = Math.floor(Math.random() * gridSize);
+                    const col = Math.floor(Math.random() * gridSize);
+                    
+                    let canPlace = true;
+                    if (direction === 'H' && col + w.word.length > gridSize) canPlace = false;
+                    else if (direction === 'V' && row + w.word.length > gridSize) canPlace = false;
+                    else if (direction === 'D' && (row + w.word.length > gridSize || col + w.word.length > gridSize)) canPlace = false;
+
+                    if (canPlace) {
+                        for (let i = 0; i < w.word.length; i++) {
+                            const r = direction === 'V' ? row + i : (direction === 'D' ? row + i : row);
+                            const c = direction === 'H' ? col + i : (direction === 'D' ? col + i : col);
+                            if (grid[r][c] !== '' && grid[r][c] !== w.word[i]) {
+                                canPlace = false; break;
+                            }
+                        }
+                    }
+
+                    if (canPlace) {
+                        for (let i = 0; i < w.word.length; i++) {
+                            const r = direction === 'V' ? row + i : (direction === 'D' ? row + i : row);
+                            const c = direction === 'H' ? col + i : (direction === 'D' ? col + i : col);
+                            grid[r][c] = w.word[i];
+                        }
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            });
+
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (grid[r][c] === '') {
+                        grid[r][c] = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+                    }
+                }
+            }
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('grid-container');
+            container.innerHTML = '';
+            container.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
+            
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = `grid-cell w-full aspect-square flex items-center justify-center bg-white rounded-lg md:rounded-xl font-bold text-gray-700 shadow-sm cursor-pointer select-none ${gridSize > 8 ? 'text-base md:text-lg' : 'text-xl md:text-2xl'}`;
+                    cell.textContent = grid[r][c];
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    
+                    cell.addEventListener('mousedown', (e) => startSelection(r, c));
+                    cell.addEventListener('mouseover', (e) => updateSelection(r, c));
+                    cell.addEventListener('touchstart', (e) => { e.preventDefault(); startSelection(r, c); });
+                    cell.addEventListener('touchmove', (e) => {
+                        const touch = e.touches[0];
+                        const el = document.elementFromPoint(touch.clientX, touch.clientY);
+                        if (el && el.dataset.row) updateSelection(parseInt(el.dataset.row), parseInt(el.dataset.col));
+                    });
+                    
+                    container.appendChild(cell);
+                }
+            }
+            window.addEventListener('mouseup', endSelection);
+            window.addEventListener('touchend', endSelection);
+        }
+
+        function renderWordList() {
+            const targetList = document.getElementById('target-words');
+            const foundList = document.getElementById('found-words');
+            const foundContainer = document.getElementById('found-words-container');
+            
+            targetList.innerHTML = '';
+            foundList.innerHTML = '';
+            
+            const remainingWords = activeWords.filter(w => !foundWords.has(w.word));
+            const completedWords = activeWords.filter(w => foundWords.has(w.word));
+            
+            // Mostrar apenas as primeiras 5 palavras pendentes no modo difícil
+            // No modo fácil, as 5 sempre estarão lá (pois activeWords tem apenas 5)
+            const visibleToFind = remainingWords.slice(0, 5);
+            
+            visibleToFind.forEach(w => {
+                const item = document.createElement('div');
+                item.className = "flex items-center gap-4 p-3 rounded-2xl bg-white border border-gray-100 shadow-sm animate-bounce-in";
+                item.innerHTML = `
+                    <div class="w-12 h-12 flex-shrink-0 bg-gray-50 rounded-xl p-1.5">
+                        <img src="${w.icon}" class="w-full h-full object-contain" alt="${w.label}">
+                    </div>
+                    <span class="text-lg font-bold text-gray-700">${w.label}</span>
+                `;
+                targetList.appendChild(item);
+            });
+            
+            if (completedWords.length > 0) {
+                foundContainer.classList.remove('hidden');
+                completedWords.forEach(w => {
+                    const item = document.createElement('div');
+                    item.className = "flex items-center gap-3 p-2 rounded-xl bg-orange-50 border border-orange-100 opacity-80 scale-95";
+                    item.innerHTML = `
+                        <div class="w-8 h-8 flex-shrink-0 bg-white rounded-lg p-1">
+                            <img src="${w.icon}" class="w-full h-full object-contain" alt="${w.label}">
+                        </div>
+                        <span class="text-sm font-bold text-orange-700">${w.label}</span>
+                        <i data-lucide="check-circle" class="w-4 h-4 ml-auto text-orange-500"></i>
+                    `;
+                    foundList.appendChild(item);
+                });
+            } else {
+                foundContainer.classList.add('hidden');
+            }
+            lucide.createIcons();
+        }
+
+        function startSelection(r, c) {
+            isSelecting = true;
+            selectionStart = { r, c };
+            currentSelection = [{ r, c }];
+            highlightSelection();
+        }
+
+        function updateSelection(r, c) {
+            if (!isSelecting) return;
+            const rDiff = r - selectionStart.r;
+            const cDiff = c - selectionStart.c;
+            
+            if (r === selectionStart.r || c === selectionStart.c || Math.abs(rDiff) === Math.abs(cDiff)) {
+                currentSelection = [];
+                const steps = Math.max(Math.abs(rDiff), Math.abs(cDiff));
+                const rStep = rDiff === 0 ? 0 : rDiff / steps;
+                const cStep = cDiff === 0 ? 0 : cDiff / steps;
+                
+                for (let i = 0; i <= steps; i++) {
+                    currentSelection.push({ 
+                        r: selectionStart.r + (Math.round(i * rStep)), 
+                        c: selectionStart.c + (Math.round(i * cStep)) 
+                    });
+                }
+                highlightSelection();
+            }
+        }
+
+        function highlightSelection() {
+            document.querySelectorAll('.grid-cell').forEach(el => el.classList.remove('selected'));
+            currentSelection.forEach(pos => {
+                const el = document.querySelector(`[data-row="${pos.r}"][data-col="${pos.c}"]`);
+                if (el) el.classList.add('selected');
+            });
+        }
+
+        function endSelection() {
+            if (!isSelecting) return;
+            isSelecting = false;
+            
+            const selectedWord = currentSelection.map(pos => grid[pos.r][pos.c]).join('');
+            const reversedWord = selectedWord.split('').reverse().join('');
+            
+            const match = activeWords.find(w => (w.word === selectedWord || w.word === reversedWord) && !foundWords.has(w.word));
+            
+            if (match) {
+                foundWords.add(match.word);
+                currentSelection.forEach(pos => {
+                    const el = document.querySelector(`[data-row="${pos.r}"][data-col="${pos.c}"]`);
+                    el.classList.add('found', 'found-word-animation');
+                });
+                playWordAudio(match.word);
+                updateProgress();
+                renderWordList();
+                checkWin();
+            }
+            
+            document.querySelectorAll('.grid-cell').forEach(el => el.classList.remove('selected'));
+            currentSelection = [];
+            selectionStart = null;
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const m = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const s = (elapsed % 60).toString().padStart(2, '0');
+            document.getElementById('timer').textContent = `${m}:${s}`;
+        }
+
+        function updateProgress() {
+            const percent = (foundWords.size / activeWords.length) * 100;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+            document.getElementById('progress-text').textContent = `${foundWords.size} de ${activeWords.length} palavras`;
+        }
+
+        function checkWin() {
+            if (foundWords.size === activeWords.length) {
+                clearInterval(timerInterval);
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                document.getElementById('final-time').textContent = `${elapsed}s`;
+                document.getElementById('success-modal').classList.remove('hidden');
+            }
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
